@@ -63,7 +63,7 @@ namespace wswrap {
 
     class WS final {
     private:
-        typedef asio::io_service SERVICE;
+        typedef asio::io_context SERVICE;
 #ifdef WSWRAP_WITH_SSL
         typedef websocketpp::client<tls_client_config> WSSClient;
         typedef asio::ssl::context SSLContext;
@@ -249,8 +249,8 @@ namespace wswrap {
                 T* impl = (T*)_impl;
                 if (impl->second && _hopen) _hopen();
                 _ping_timer.reset(new asio::high_resolution_timer(*_service));
-                _ping_timer->expires_from_now(std::chrono::milliseconds(_ping_interval));
-                _ping_timer->async_wait([=](const asio::error_code& ec) { on_ping_expired<T>(ec); });                
+                _ping_timer->expires_after(std::chrono::milliseconds(_ping_interval));
+                _ping_timer->async_wait([this](const asio::error_code& ec) { on_ping_expired<T>(ec); });
             });
             client.set_close_handler([this] (websocketpp::connection_hdl) {
                 T* impl = (T*)_impl;
@@ -275,7 +275,7 @@ namespace wswrap {
             client.set_ping_handler([this] (websocketpp::connection_hdl, const std::string&) {
                 // reset ping timer - no need to ping the server if the server pings us
                 if (_ping_timer)
-                    _ping_timer->expires_from_now(std::chrono::milliseconds(_ping_interval));
+                    _ping_timer->expires_after(std::chrono::milliseconds(_ping_interval));
                 return true;
             });
             client.set_pong_timeout_handler([this] (websocketpp::connection_hdl, const std::string&) {
@@ -517,7 +517,7 @@ namespace wswrap {
                         impl->second->close(websocketpp::close::status::internal_endpoint_error, "send failed");
                     }
                 }
-                _ping_timer->expires_from_now(std::chrono::milliseconds(_ping_interval));
+                _ping_timer->expires_after(std::chrono::milliseconds(_ping_interval));
                 _ping_timer->async_wait([=](const asio::error_code& ec) { on_ping_expired<T>(ec); });
             }
         }
