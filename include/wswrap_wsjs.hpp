@@ -9,6 +9,7 @@
 
 #include <string>
 #include <functional>
+#include <memory>
 #include <stdarg.h>
 #include "../subprojects/wsjs/wsjs.hpp"
 
@@ -33,15 +34,11 @@ namespace wswrap {
         {
         }
 
-        WS(const std::string& uri, onopen_handler hopen, onclose_handler hclose, onmessage_handler hmessage, onerror_handler herror=nullptr, const std::string& = "")
+        WS(const std::string& uri, onopen_handler hopen, onclose_handler hclose, onmessage_handler hmessage,
+            onerror_handler herror=nullptr, const std::string& = "")
+                : _service(nullptr)
         {
-            _impl = new IMPL(uri, hopen, hclose, hmessage, herror);
-        }
-
-        virtual ~WS()
-        {
-            delete _impl;
-            _impl = nullptr;
+            _impl = std::make_unique<IMPL>(uri, hopen, hclose, hmessage, herror);
         }
 
         unsigned long get_ok_connect_interval() const
@@ -121,7 +118,7 @@ namespace wswrap {
             va_end (args);
         }
 
-        IMPL *_impl;
+        std::unique_ptr<IMPL> _impl;
         SERVICE *_service;
     };
 
