@@ -122,7 +122,7 @@ namespace wswrap {
             connect(uri_string);
         }
 
-        virtual ~WS()
+        ~WS() // class is final with no inheritance -> destructor can be non-virtual
         {
             cleanup();
         }
