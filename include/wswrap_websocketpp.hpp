@@ -424,7 +424,9 @@ namespace wswrap {
             client.set_message_handler(nullptr);
             client.set_open_handler(nullptr);
             client.set_close_handler(nullptr);
-            client.set_fail_handler([this](...){ ((T*)_impl)->second = nullptr; });
+            client.set_fail_handler([this](const websocketpp::connection_hdl&) {
+                static_cast<T*>(_impl)->second = nullptr;
+            });
             try {
                 if (conn) {
                     conn->close(websocketpp::close::status::normal, "");
