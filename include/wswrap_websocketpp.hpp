@@ -15,13 +15,14 @@
 #define WSWRAP_WITH_COMPRESSION // default to compression enabled
 #endif
 
-#include <string>
-#include <functional>
-#include <chrono>
-#include <stdarg.h>
 #include <asio.hpp>
+#include <chrono>
+#include <cstdarg>
+#include <functional>
+#include <string>
 
 #ifdef WSWRAP_WITH_SSL
+#include <utility>
 #include <websocketpp/config/asio_client.hpp>
 #else
 #include <websocketpp/config/asio_no_tls_client.hpp>
@@ -82,21 +83,23 @@ namespace wswrap {
         };
 
     public:
-        typedef std::function<void(void)> onopen_handler;
-        typedef std::function<void(void)> onclose_handler;
-        typedef std::function<void(void)> onerror_handler;
+        typedef std::function<void()> onopen_handler;
+        typedef std::function<void()> onclose_handler;
+        typedef std::function<void()> onerror_handler;
         typedef std::function<void(const std::string&)> onerror_ex_handler;
         typedef std::function<void(const std::string&)> onmessage_handler;
 
         WS(const std::string& uri_string, onopen_handler hopen, onclose_handler hclose, onmessage_handler hmessage,
-           onerror_handler herror=nullptr, const std::string& cert_store="")
-                : WS(uri_string, hopen, hclose, hmessage, [herror](const std::string&){herror();}, cert_store)
+           const onerror_handler& herror=nullptr, const std::string& cert_store="")
+                : WS(uri_string, std::move(hopen), std::move(hclose), std::move(hmessage),
+                    [herror](const std::string&){herror();}, cert_store)
         {
         }
 
         WS(const std::string& uri_string, onopen_handler hopen, onclose_handler hclose, onmessage_handler hmessage,
            onerror_ex_handler herror=nullptr, const std::string& cert_store="")
-                : _hopen(hopen), _hclose(hclose), _hmessage(hmessage), _herror(herror)
+                : _impl(nullptr), _hopen(std::move(hopen)), _hclose(std::move(hclose)),
+                  _hmessage(std::move(hmessage)), _herror(std::move(herror))
         {
             _service = new SERVICE();
             auto uri = websocketpp::uri(uri_string);
@@ -115,8 +118,8 @@ namespace wswrap {
                 #else
                 _connect_error = true;
                 if (_connect_error_message.empty()) _connect_error_message = "WS init failed";
-                #endif
                 return;
+                #endif
             }
 
             connect(uri_string);
@@ -127,7 +130,7 @@ namespace wswrap {
             cleanup();
         }
 
-        unsigned long get_ok_connect_interval() const
+        unsigned long get_ok_connect_interval() const // NOLINT: may not be static for all implementations
         {
             return 1000;
         }
@@ -135,7 +138,7 @@ namespace wswrap {
 #ifdef WSWRAP_SEND_EXCEPTIONS
         void send(const std::string& data)
         {
-            bool binary = data.find('\0') != data.npos; // TODO: detect if data is valid UTF8
+            const bool binary = data.find('\0') != data.npos; // TODO: detect if data is valid UTF8
             if (binary)
                 send_binary(data);
             else
@@ -164,11 +167,10 @@ namespace wswrap {
 #else
         bool send(const std::string& data)
         {
-            bool binary = data.find('\0') != data.npos; // TODO: detect if data is valid UTF8
+            const bool binary = data.find('\0') != std::string::npos; // TODO: detect if data is valid UTF8
             if (binary)
                 return send_binary(data);
-            else
-                return send_text(data);
+            return send_text(data);
         }
 
         bool send_text(const std::string& data)
@@ -176,9 +178,8 @@ namespace wswrap {
             #ifdef WSWRAP_WITH_SSL
             if (_secure)
                 return send<WSS_IMPL>(data, websocketpp::frame::opcode::text);
-            else
             #endif
-                return send<WS_IMPL>(data, websocketpp::frame::opcode::text);
+            return send<WS_IMPL>(data, websocketpp::frame::opcode::text);
         }
 
         bool send_binary(const std::string& data)
@@ -186,9 +187,8 @@ namespace wswrap {
             #ifdef WSWRAP_WITH_SSL
             if (_secure)
                 return send<WSS_IMPL>(data, websocketpp::frame::opcode::binary);
-            else
             #endif
-                return send<WS_IMPL>(data, websocketpp::frame::opcode::binary);
+            return send<WS_IMPL>(data, websocketpp::frame::opcode::binary);
         }
 #endif
 
@@ -202,7 +202,7 @@ namespace wswrap {
             }
             #endif
             _polling = true;
-            auto res = _service->poll();
+            const auto res = _service->poll();
             _polling = false;
             return res;
         }
@@ -217,12 +217,12 @@ namespace wswrap {
             }
             #endif
             _polling = true;
-            auto res = _service->run();
+            const auto res = _service->run();
             _polling = false;
             return res;
         }
 
-        void stop()
+        void stop() const
         {
             _service->stop();
         }
@@ -231,8 +231,8 @@ namespace wswrap {
         template<class T>
         T* init()
         {
-            T* impl = new T();
-            auto& client = impl->first;
+            T* instance = new T();
+            auto& client = instance->first;
             client.clear_access_channels(websocketpp::log::alevel::all);
             client.set_access_channels(websocketpp::log::alevel::none | websocketpp::log::alevel::app);
             client.clear_error_channels(websocketpp::log::elevel::all);
@@ -241,19 +241,19 @@ namespace wswrap {
             client.init_asio(_service);
 
             typedef typename T::Client::message_ptr message_ptr;
-            client.set_message_handler([this] (websocketpp::connection_hdl, const message_ptr& msg) {
-                T* impl = (T*)_impl;
+            client.set_message_handler([this] (const websocketpp::connection_hdl&, const message_ptr& msg) {
+                auto impl = static_cast<T*>(_impl);
                 if (impl->second && _hmessage) _hmessage(msg->get_payload());
             });
-            client.set_open_handler([this] (websocketpp::connection_hdl) {
-                T* impl = (T*)_impl;
+            client.set_open_handler([this] (const websocketpp::connection_hdl&) {
+                auto impl = static_cast<T*>(_impl);
                 if (impl->second && _hopen) _hopen();
                 _ping_timer.reset(new asio::high_resolution_timer(*_service));
                 _ping_timer->expires_from_now(std::chrono::milliseconds(_ping_interval));
-                _ping_timer->async_wait([=](const asio::error_code& ec) { on_ping_expired<T>(ec); });                
+                _ping_timer->async_wait([=](const asio::error_code& ec) { on_ping_expired<T>(ec); });
             });
-            client.set_close_handler([this] (websocketpp::connection_hdl) {
-                T* impl = (T*)_impl;
+            client.set_close_handler([this] (const websocketpp::connection_hdl&) {
+                auto impl = static_cast<T*>(_impl);
                 if (impl->second) {
                     impl->second = nullptr;
                     if (_hclose) _hclose();
@@ -262,9 +262,9 @@ namespace wswrap {
                     _ping_timer.reset(nullptr);
             });
             client.set_fail_handler([this] (websocketpp::connection_hdl hdl) {
-                T* impl = (T*)_impl;
+                auto impl = static_cast<T*>(_impl);
                 if (impl->second) {
-                    auto ec = impl->first.get_con_from_hdl(hdl)->get_ec();
+                    auto ec = impl->first.get_con_from_hdl(std::move(hdl))->get_ec();
                     impl->second = nullptr;
                     if (_herror) _herror(ec.message());
                     if (_hclose) _hclose();
@@ -272,20 +272,20 @@ namespace wswrap {
                 if (_ping_timer)
                     _ping_timer.reset(nullptr);
             });
-            client.set_ping_handler([this] (websocketpp::connection_hdl, const std::string&) {
+            client.set_ping_handler([this] (const websocketpp::connection_hdl&, const std::string&) {
                 // reset ping timer - no need to ping the server if the server pings us
                 if (_ping_timer)
                     _ping_timer->expires_from_now(std::chrono::milliseconds(_ping_interval));
                 return true;
             });
-            client.set_pong_timeout_handler([this] (websocketpp::connection_hdl, const std::string&) {
-                T* impl = (T*)_impl;
+            client.set_pong_timeout_handler([this] (const websocketpp::connection_hdl&, const std::string&) {
+                auto impl = static_cast<T*>(_impl);
                 if (impl->second && impl->second->get_state() < websocketpp::session::state::closing) {
                     impl->second->close(websocketpp::close::status::internal_endpoint_error, "ping timeout");
                 }
             });
 
-            return impl;
+            return instance;
         }
 
         bool init_ws()
@@ -296,7 +296,7 @@ namespace wswrap {
             return true;
         }
 
-        bool init_wss(bool validate_cert, const std::string& cert_store)
+        bool init_wss(bool validate_cert, const std::string& store_path)
         {
             #ifdef WSWRAP_WITH_SSL
             auto* impl = init<WSS_IMPL>();
@@ -304,9 +304,8 @@ namespace wswrap {
             if (!impl) return false;
             auto& client = impl->first;
 
-            std::string store_path = cert_store; // make a copy for capture
-            client.set_tls_init_handler([this, validate_cert, store_path] (std::weak_ptr<void>) -> SSLContextPtr {
-                SSLContextPtr ctx = std::make_shared<SSLContext>(SSLContext::sslv23);
+            client.set_tls_init_handler([this, validate_cert, store_path] (const std::weak_ptr<void>&) -> SSLContextPtr {
+                auto ctx = std::make_shared<SSLContext>(SSLContext::sslv23);
                 asio::error_code ec;
                 ctx->set_options(SSLContext::default_workarounds |
                                  SSLContext::no_sslv2 |
@@ -362,15 +361,15 @@ namespace wswrap {
             #else
             warn("Requested SSL but not built in!\n");
             _connect_error_message = "Requested SSL but not built in!";
-            #endif
             return false;
+            #endif
             #endif
         }
 
         template<class T>
-        bool connect(const std::string& uri)
+        bool connect(const std::string& uri) // NOLINT: returns non-true only if exceptions are off
         {
-            T* impl = (T*)_impl;
+            auto impl = static_cast<T*>(_impl);
             auto& client = impl->first;
             auto& conn = impl->second;
             websocketpp::lib::error_code ec;
@@ -381,8 +380,8 @@ namespace wswrap {
                 #else
                 _connect_error = true;
                 _connect_error_message = ec.message();
-                #endif
                 return false;
+                #endif
             }
             if (!client.connect(conn)) {
                 #ifdef __cpp_exceptions
@@ -390,20 +389,19 @@ namespace wswrap {
                 #else
                 _connect_error = true;
                 _connect_error_message = "Connect failed";
-                #endif
                 return false;
+                #endif
             }
             return true;
         }
 
-        bool connect(const std::string& uri)
+        bool connect(const std::string& uri) // NOLINT: returns non-true only if exceptions are off
         {
             #ifdef WSWRAP_WITH_SSL
             if (_secure)
                 return connect<WSS_IMPL>(uri);
-            else
             #endif
-                return connect<WS_IMPL>(uri);
+            return connect<WS_IMPL>(uri);
         }
 
         template<class T>
@@ -418,7 +416,7 @@ namespace wswrap {
             #endif
             if (_ping_timer)
                 _ping_timer.reset(nullptr);
-            T* impl = (T*)_impl;
+            auto impl = static_cast<T*>(_impl);
             auto& client = impl->first;
             auto& conn = impl->second;
             client.set_message_handler(nullptr);
@@ -432,9 +430,9 @@ namespace wswrap {
                     conn->close(websocketpp::close::status::normal, "");
                     conn = nullptr;
                     // wait for connection to close -- client.run() will hang if
-                    // if the destructor is called from a message callback, so we poll
+                    // the destructor is called from a message callback, so we poll
                     // with timeout instead, possibly leaking the underlying socket
-                    auto t = std::chrono::steady_clock::now();
+                    const auto t = std::chrono::steady_clock::now();
                     while (!client.stopped()) {
                         client.poll();
                         auto td = (std::chrono::steady_clock::now()-t);
@@ -501,7 +499,7 @@ namespace wswrap {
         bool send(const std::string& data, websocketpp::frame::opcode::value type)
         {
             asio::error_code ec;
-            ((T*)_impl)->first.send(((T*)_impl)->second, data, type, ec);
+            static_cast<T*>(_impl)->first.send(static_cast<T*>(_impl)->second, data, type, ec);
             return !ec;
         }
 #endif
@@ -512,7 +510,7 @@ namespace wswrap {
             if (_ping_timer) {
                 if (!ec) { // not cancelled
                     asio::error_code ping_ec;
-                    T* impl = (T*)_impl;
+                    auto impl = static_cast<T*>(_impl);
                     impl->first.ping(impl->second, "", ping_ec);
                     if (ping_ec) {
                         if (_herror) _herror(ec.message());
@@ -520,11 +518,11 @@ namespace wswrap {
                     }
                 }
                 _ping_timer->expires_from_now(std::chrono::milliseconds(_ping_interval));
-                _ping_timer->async_wait([=](const asio::error_code& ec) { on_ping_expired<T>(ec); });
+                _ping_timer->async_wait([=](const asio::error_code& ec2) { on_ping_expired<T>(ec2); });
             }
         }
 
-        void warn(const char* fmt, ...)
+        void warn(const char* fmt, ...) // NOLINT: may not be static for all implementations
         {
             va_list args;
             va_start (args, fmt);
