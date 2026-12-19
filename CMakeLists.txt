@@ -12,6 +12,8 @@ project("wswrap" VERSION 1.3.0
 
 include(GNUInstallDirs)
 
+option(WSWRAP_BUILD_TESTING "build and run wswrap tests" OFF)
+
 if(EMSCRIPTEN)
 add_library(wswrap INTERFACE
         include/wswrap.hpp
@@ -27,3 +29,8 @@ target_include_directories(
         wswrap
         INTERFACE 
         "\$<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>")
+
+if (WSWRAP_BUILD_TESTING)
+    enable_testing()
+    add_subdirectory(test)
+endif()

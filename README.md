@@ -9,6 +9,8 @@ WebSocket client use for C++ in desktop and browser (Emscripten) context.
 * Recursive add submodule to your project or dump contents of the "full source"
     * get the source with `git clone --recurse-submodules https://github.com/black-sliver/wswrap.git`
     * or add it as submodule with `git submodule add https://github.com/black-sliver/wswrap.git; git submodule update --init --recursive`
+* See [test/](./test) or [black-sliver/apclientpp/test/](https://github.com/black-sliver/apclientpp/tree/main/test)
+  for example CMake usage with FetchContent
 * For desktop add [asio](https://github.com/chriskohlhoff/asio) or boost::asio to include paths
 * For desktop define ASIO_STANDALONE when not using boost
 * For desktop add [websocketpp](https://github.com/zaphoyd/websocketpp) to include paths
@@ -70,6 +72,16 @@ Send data as binary frame on the WebSocket.
 
 * Desktop: poll() until the socket is closed, you can call stop() to close it.
 * Browser: no-op; use `#ifdef __EMSCRIPTEN__` to decide if ::run() is usable.
+
+### Running Tests
+
+```sh
+mkdir build
+cd build
+cmake .. -DWSWRAP_BUILD_TESTING=ON
+cmake --build .
+ctest
+```
 
 ### Changes
 
