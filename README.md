@@ -2,7 +2,7 @@
 
 Wrapper around [zaphoyd/websocketpp](https://github.com/zaphoyd/websocketpp)
 and [black-sliver/wsjs](https://github.com/black-sliver/wsjs) that allows easy
-websocket client use for c++ in desktop and browser (emscripten) context.
+WebSocket client use for C++ in desktop and browser (Emscripten) context.
 
 ## How to use
 
@@ -17,11 +17,11 @@ websocket client use for c++ in desktop and browser (emscripten) context.
 * For desktop with SSL support, link against OpenSSL (libssl and libcrypto), or `#define WSWRAP_NO_SSL` to disable SSL support
 * For desktop with compression support, link against zlib (libz), or `#define WSRWAP_NO_COMPRESSION` to disable compression support
 * Include wswrap.hpp - it's header-only
-* For webbrowser
+* For browser
     * events will fire from js event loop
 * For desktop
     * use `::run` or `::poll` on the socket for communication to occur/events to fire
-* On windows
+* On Windows
     * you may have to `#define ASIO_NO_WIN32_LEAN_AND_MEAN` (standalone) or `BOOST_ASIO_NO_WIN32_LEAN_AND_MEAN` (boost)
       before including wswrap.hpp, move wswrap include before windows.h and define `_WIN32_WINNT` globally.
     * link against ws2_32
@@ -50,38 +50,26 @@ to have it create a detached thread for the cleanup.
 
 `bool/void send(const std::string& data);`
 
-Send data on the websocket. Defaults to send_text.
+Send data on the WebSocket. Defaults to send_text.
 
 `bool/void send_text(const std::string& data);`
 
-Send data as text frame on the websocket.
+Send data as text frame on the WebSocket.
 
 `bool/void send_binary(const std::string& data);`
 
-Send data as binary frame on the websocket.
+Send data as binary frame on the WebSocket.
 
 `bool poll();`
 
 * Desktop: handle queued incoming and outgoing data, callbacks are fired from here.
-* Webbrowser: no-op
+* Browser: no-op
 
 `size_t run();`
 
 * Desktop: poll() until the socket is closed, you can call stop() to close it.
-* Webbrowser: no-op; use `#ifdef __EMSCRIPTEN__` to decide if ::run() is usable.
+* Browser: no-op; use `#ifdef __EMSCRIPTEN__` to decide if ::run() is usable.
 
 ### Changes
 
-#### v1.01
-
-* `send`/`send_*` will now return bool. If `WSWRAP_SEND_EXCEPTIONS` is defined, they will throw exceptions as before.
-
-#### v1.02
-
-* Automatically send pings on desktop (not JS) if the server doesn't.
-* error handler callback now optionally has a `const std::string&` argument for a readable error message
-
-#### v1.03
-
-* Avoid ping timeout and exception during shutdown
-* Add support for compression
+See [CHANGELOG.md](CHANGELOG.md).
