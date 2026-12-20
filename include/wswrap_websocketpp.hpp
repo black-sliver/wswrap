@@ -89,26 +89,38 @@ namespace wswrap {
         typedef std::function<void(const std::string&)> onerror_ex_handler;
         typedef std::function<void(const std::string&)> onmessage_handler;
 
+        enum class ValidationMode {
+            SKIP,
+            VALIDATE,
+            AUTO,
+        };
+
         WS(const std::string& uri_string, onopen_handler hopen, onclose_handler hclose, onmessage_handler hmessage,
-           const onerror_handler& herror=nullptr, const std::string& cert_store="")
+           const onerror_handler& herror=nullptr, const std::string& cert_store="",
+           const ValidationMode validation_mode = ValidationMode::AUTO)
                 : WS(uri_string, std::move(hopen), std::move(hclose), std::move(hmessage),
-                    [herror](const std::string&){herror();}, cert_store)
+                    [herror](const std::string&){herror();}, cert_store, validation_mode)
         {
         }
 
         WS(const std::string& uri_string, onopen_handler hopen, onclose_handler hclose, onmessage_handler hmessage,
-           onerror_ex_handler herror=nullptr, const std::string& cert_store="")
+           onerror_ex_handler herror=nullptr, const std::string& cert_store="",
+           ValidationMode validation_mode = ValidationMode::AUTO)
                 : _impl(nullptr), _hopen(std::move(hopen)), _hclose(std::move(hclose)),
                   _hmessage(std::move(hmessage)), _herror(std::move(herror))
         {
             _service = new SERVICE();
             auto uri = websocketpp::uri(uri_string);
             _secure = uri.get_secure();
-            bool is_localhost = uri.get_host() == "localhost" || uri.get_host() == "127.0.0.1" || uri.get_host() == "::1";
+            const bool is_localhost = uri.get_host() == "localhost"
+                || uri.get_host() == "127.0.0.1"
+                || uri.get_host() == "::1";
+            if (validation_mode == ValidationMode::AUTO)
+                validation_mode = is_localhost ? ValidationMode::SKIP : ValidationMode::VALIDATE;
 
             bool is_init;
             if (_secure)
-                is_init = init_wss(!is_localhost, cert_store);
+                is_init = init_wss(validation_mode, cert_store);
             else
                 is_init = init_ws();
 
@@ -296,15 +308,16 @@ namespace wswrap {
             return true;
         }
 
-        bool init_wss(bool validate_cert, const std::string& store_path)
+        bool init_wss(const ValidationMode validation, const std::string& store_path)
         {
             #ifdef WSWRAP_WITH_SSL
             auto* impl = init<WSS_IMPL>();
             _impl = impl;
             if (!impl) return false;
             auto& client = impl->first;
+            assert(validation != ValidationMode::AUTO); // AUTO should be handled by the caller
 
-            client.set_tls_init_handler([this, validate_cert, store_path] (const std::weak_ptr<void>&) -> SSLContextPtr {
+            client.set_tls_init_handler([this, validation, store_path] (const std::weak_ptr<void>&) -> SSLContextPtr {
                 auto ctx = std::make_shared<SSLContext>(SSLContext::sslv23);
                 asio::error_code ec;
                 ctx->set_options(SSLContext::default_workarounds |
@@ -314,7 +327,7 @@ namespace wswrap {
                                  SSLContext::no_tlsv1_1 |
                                  SSLContext::single_dh_use, ec);
                 if (ec) warn("Error in ssl init: options: %s\n", ec.message().c_str());
-                if (validate_cert) {
+                if (validation != ValidationMode::SKIP) {
                     if (!store_path.empty()) {
                         ctx->load_verify_file(store_path, ec);
                         if (ec) warn("Error in ssl init: load store: %s\n", ec.message().c_str());

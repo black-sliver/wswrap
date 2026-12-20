@@ -28,15 +28,22 @@ namespace wswrap {
         typedef std::function<void(const std::string&)> onerror_ex_handler;
         typedef std::function<void(const std::string&)> onmessage_handler;
 
+        enum class ValidationMode {
+            VALIDATE = 1,
+            AUTO,
+        };
+
         WS(const std::string& uri_string, onopen_handler hopen, onclose_handler hclose, onmessage_handler hmessage,
-           onerror_ex_handler herror=nullptr, const std::string& = "")
-                : WS(uri_string, hopen, hclose, hmessage, [herror](){herror("Unknown");})
+           onerror_ex_handler herror=nullptr, const std::string& = "",
+           const ValidationMode = ValidationMode::AUTO)
+            : WS(uri_string, hopen, hclose, hmessage, [herror](){herror("Unknown");})
         {
         }
 
         WS(const std::string& uri, onopen_handler hopen, onclose_handler hclose, onmessage_handler hmessage,
-            onerror_handler herror=nullptr, const std::string& = "")
-                : _service(nullptr)
+           onerror_handler herror=nullptr, const std::string& = "",
+           const ValidationMode = ValidationMode::AUTO)
+            : _service(nullptr)
         {
             _impl = std::make_unique<IMPL>(uri, hopen, hclose, hmessage, herror);
         }
