@@ -29,7 +29,11 @@ websocket client use for c++ in desktop and browser (emscripten) context.
 
 ## API
 
-`WS::WS(const std::string& uri, onopen_handler hopen, onclose_handler hclose, onmessage_handler hmessage, onerror_handler herror=nullptr);`
+```cpp
+WS::WS(const std::string& uri, onopen_handler hopen,
+       onclose_handler hclose, onmessage_handler hmessage, onerror_handler herror=nullptr,
+       const std::string& cert_store="", const ValidationMode validation_mode=ValidationMode::AUTO);
+```
 
 Constructor will start connecting and at some point the object fires
 * `hopen()` once the connection is established
