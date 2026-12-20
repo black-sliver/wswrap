@@ -6,7 +6,7 @@ cmake_minimum_required(VERSION 3.10)
 
 # TODO: make NO_SSL and NO_COMPRESSION options in cmake?
 
-project("wswrap" VERSION 1.3.0
+project("wswrap" VERSION 1.4.0
         DESCRIPTION "Wrapper around zaphoyd/websocketpp and black-sliver/wsjs that allows easy websocket client use."
         HOMEPAGE_URL "https://github.com/black-sliver/wswrap")
 
