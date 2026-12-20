@@ -1,7 +1,7 @@
 project(
     'wswrap',
     'cpp',
-    version : '1.3.0',
+    version : '1.4.0',
 )
 project_description = 'Wrapper around zaphoyd/websocketpp and black-sliver/wsjs that allows easy websocket client use.'
 
