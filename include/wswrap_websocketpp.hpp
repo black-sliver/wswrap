@@ -120,7 +120,7 @@ namespace wswrap {
 
             bool is_init;
             if (_secure)
-                is_init = init_wss(validation_mode, cert_store);
+                is_init = init_wss(validation_mode, cert_store, uri.get_host());
             else
                 is_init = init_ws();
 
@@ -308,7 +308,7 @@ namespace wswrap {
             return true;
         }
 
-        bool init_wss(const ValidationMode validation, const std::string& store_path)
+        bool init_wss(const ValidationMode validation, const std::string& store_path, const std::string& host)
         {
             #ifdef WSWRAP_WITH_SSL
             auto* impl = init<WSS_IMPL>();
@@ -317,7 +317,7 @@ namespace wswrap {
             auto& client = impl->first;
             assert(validation != ValidationMode::AUTO); // AUTO should be handled by the caller
 
-            client.set_tls_init_handler([this, validation, store_path] (const std::weak_ptr<void>&) -> SSLContextPtr {
+            client.set_tls_init_handler([this, validation, store_path, host] (const std::weak_ptr<void>&) -> SSLContextPtr {
                 auto ctx = std::make_shared<SSLContext>(SSLContext::sslv23);
                 asio::error_code ec;
                 ctx->set_options(SSLContext::default_workarounds |
@@ -364,11 +364,22 @@ namespace wswrap {
                     }
                     ctx->set_verify_mode(asio::ssl::verify_peer, ec);
                     if (ec) warn("Error in ssl init: mode: %s\n", ec.message().c_str());
+                    #if ASIO_VERSION < 101601
+                        // asio < 1.16.1: asio::ssl::rfc2818_verification
+                        ctx->set_verify_callback(asio::ssl::rfc2818_verification(host), ec);
+                    #else
+                        // asio >= 1.16.1: asio::ssl::host_name_verification
+                        ctx->set_verify_callback(asio::ssl::host_name_verification(host), ec);
+                    #endif
+                    if (ec) warn("Error in ssl init: callback: %s\n", ec.message().c_str());
                 }
                 return ctx;
             });
             return true;
             #else
+            (void) validation;
+            (void) store_path;
+            (void) host;
             #ifdef __cpp_exceptions
             throw std::runtime_error("Requested SSL but not built in");
             #else
