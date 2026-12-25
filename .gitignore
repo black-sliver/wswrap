@@ -1,0 +1,8 @@
+# temp files
+*~
+
+# generated test files
+*.pem
+
+# IDE files
+.idea/
