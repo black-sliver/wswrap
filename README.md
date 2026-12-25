@@ -15,6 +15,7 @@ WebSocket client use for C++ in desktop and browser (Emscripten) context.
 * Not all websocketpp versions are compatible to all asio versions.
     * [Try those](https://github.com/black-sliver/ap-soeclient/tree/master/subprojects) (download repo as zip and extract)
 * For desktop with SSL support, link against OpenSSL (libssl and libcrypto), or `#define WSWRAP_NO_SSL` to disable SSL support
+  * When using OpenSSL 4.x, use asio >= 1.16.1 and define `ASIO_SSL_RFC2818_VERIFICATION_HPP` to skip compiling that code (or patch `rfc2818_verification.ipp` for OpenSSL 4.x support).
 * For desktop with compression support, link against zlib (libz), or `#define WSRWAP_NO_COMPRESSION` to disable compression support
 * Include wswrap.hpp - it's header-only
 * For browser
