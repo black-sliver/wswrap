@@ -1,3 +1,10 @@
+# meson-generated
+/subprojects/asio*/
+/subprojects/websocketpp*/
+/subprojects/packagecache/
+/subprojects/zlib*/
+.wraplock
+
 # temp files
 *~
 

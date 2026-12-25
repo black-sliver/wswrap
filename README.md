@@ -15,7 +15,7 @@ WebSocket client use for C++ in desktop and browser (Emscripten) context.
 * For desktop define ASIO_STANDALONE when not using boost
 * For desktop add [websocketpp](https://github.com/zaphoyd/websocketpp) to include paths
 * Not all websocketpp versions are compatible to all asio versions.
-    * [Try those](https://github.com/black-sliver/ap-soeclient/tree/master/subprojects) (download repo as zip and extract)
+    * Check CMake test, meson build or [try those](https://github.com/black-sliver/ap-soeclient/tree/master/subprojects) (download repo as zip and extract).
 * For desktop with SSL support, link against OpenSSL (libssl and libcrypto), or `#define WSWRAP_NO_SSL` to disable SSL support
   * When using OpenSSL 4.x, use asio >= 1.16.1 and define `ASIO_SSL_RFC2818_VERIFICATION_HPP` to skip compiling that code (or patch `rfc2818_verification.ipp` for OpenSSL 4.x support).
 * For desktop with compression support, link against zlib (libz), or `#define WSRWAP_NO_COMPRESSION` to disable compression support
@@ -81,6 +81,11 @@ cd build
 cmake .. -DWSWRAP_BUILD_TESTING=ON
 cmake --build .
 ctest
+```
+or
+```sh
+meson setup build -Dasio_standalone=enabled -Dfetch_asio=enabled -Dfetch_websocketpp=enabled
+meson test -C build
 ```
 
 ### Changes
