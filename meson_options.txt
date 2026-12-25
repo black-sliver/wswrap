@@ -1,0 +1,10 @@
+option('asio_standalone', type : 'feature', value : 'enabled', yield : true,
+       description : 'Use ASIO instead of Boost::ASIO. Defines ASIO_STANDALONE during compilation.')
+option('fetch_asio', type : 'feature', value : 'disabled',
+       description : 'Fetch ASIO during compilation. ' +
+                     'Enable this if the project does not have a dependency on ASIO or Boost otherwise.')
+option('fetch_websocketpp', type : 'feature', value : 'disabled',
+       description : 'Fetch WebSocket++ during compilation. ' +
+                     'Enable this if the project does not have a dependency on WebSocket++ otherwise.')
+option('ssl', type : 'feature', value : 'enabled', description : 'Enable SSL support')
+option('compression', type : 'feature', value : 'enabled', description : 'Enable compression support')
