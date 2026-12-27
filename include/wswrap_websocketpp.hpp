@@ -64,7 +64,14 @@ namespace wswrap {
 
     class WS final {
     private:
+#if ASIO_VERSION < 103300
         typedef asio::io_service SERVICE;
+#else
+        // NOTE: starting with ASIO 1.33, io_service does not exist anymore,
+        //       so whatever fork of WebSocket++ is used to make this work will have to use io_context.
+        typedef asio::io_context SERVICE;
+#endif
+
 #ifdef WSWRAP_WITH_SSL
         typedef websocketpp::client<tls_client_config> WSSClient;
         typedef asio::ssl::context SSLContext;
@@ -261,8 +268,7 @@ namespace wswrap {
                 auto impl = static_cast<T*>(_impl);
                 if (impl->second && _hopen) _hopen();
                 _ping_timer.reset(new asio::high_resolution_timer(*_service));
-                _ping_timer->expires_from_now(std::chrono::milliseconds(_ping_interval));
-                _ping_timer->async_wait([=](const asio::error_code& ec) { on_ping_expired<T>(ec); });
+                reset_ping_timeout<T>();
             });
             client.set_close_handler([this] (const websocketpp::connection_hdl&) {
                 auto impl = static_cast<T*>(_impl);
@@ -286,8 +292,7 @@ namespace wswrap {
             });
             client.set_ping_handler([this] (const websocketpp::connection_hdl&, const std::string&) {
                 // reset ping timer - no need to ping the server if the server pings us
-                if (_ping_timer)
-                    _ping_timer->expires_from_now(std::chrono::milliseconds(_ping_interval));
+                reset_ping_timeout<T>();
                 return true;
             });
             client.set_pong_timeout_handler([this] (const websocketpp::connection_hdl&, const std::string&) {
@@ -532,7 +537,9 @@ namespace wswrap {
         void on_ping_expired(const asio::error_code& ec)
         {
             if (_ping_timer) {
-                if (!ec) { // not cancelled
+                if (!ec) { // not canceled
+                    // We did not receive a ping from the server, so ping ourselves.
+                    // We don't care about the response for now. This tests for broken stream.
                     asio::error_code ping_ec;
                     auto impl = static_cast<T*>(_impl);
                     impl->first.ping(impl->second, "", ping_ec);
@@ -540,10 +547,22 @@ namespace wswrap {
                         if (_herror) _herror(ec.message());
                         impl->second->close(websocketpp::close::status::internal_endpoint_error, "send failed");
                     }
+                    reset_ping_timeout<T>();
                 }
-                _ping_timer->expires_from_now(std::chrono::milliseconds(_ping_interval));
-                _ping_timer->async_wait([=](const asio::error_code& ec2) { on_ping_expired<T>(ec2); });
             }
+        }
+
+        template<class T>
+        void reset_ping_timeout()
+        {
+            if (!_ping_timer)
+                return;
+#if ASIO_VERSION < 101100
+            _ping_timer->expires_from_now(std::chrono::milliseconds(_ping_interval));
+#else
+            _ping_timer->expires_after(std::chrono::milliseconds(_ping_interval));
+#endif
+            _ping_timer->async_wait([this](const asio::error_code& ec) { on_ping_expired<T>(ec); });
         }
 
         void warn(const char* fmt, ...) // NOLINT: may not be static for all implementations
